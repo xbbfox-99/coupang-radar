@@ -1,0 +1,18 @@
+services:
+  coupang-radar:
+    build: .
+    container_name: coupang-radar
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3001}:3001"
+    environment:
+      - PORT=3001
+      - TZ=Asia/Taipei
+      - DB_PATH=/app/data/radar.db
+      - SCAN_MODE=${SCAN_MODE:-hybrid}
+      - SCAN_INTERVAL_MINUTES=${SCAN_INTERVAL_MINUTES:-30}
+      - DISCORD_WEBHOOK_URL=${DISCORD_WEBHOOK_URL:-}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+    volumes:
+      - ./data:/app/data
