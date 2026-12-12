@@ -3,6 +3,7 @@ services:
     name: coupang-radar
     runtime: docker
     plan: free
+    healthCheckPath: /api/health
     envVars:
       - key: PORT
         value: "3001"

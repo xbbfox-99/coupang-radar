@@ -24,11 +24,16 @@
 
 ## 部署方式
 
-### 方式一：從 GitHub 一鍵部署到雲端（Zeabur / Render / Railway）
+### 方式一：從 GitHub 一鍵部署到雲端（Render 免費入門／Zeabur 中文介面推薦）
 
-本專案已內建 `Dockerfile` 與 `render.yaml`：
-- **Zeabur（台灣開發者常用）**：登入 Zeabur → 新增專案 → 匯入 `xbbfox-99/coupang-radar` → 自動偵測 `Dockerfile` 上線（可掛載 `/app/data` Volume 保存 SQLite 歷史價格）。
-- **Render**：登入 Render → New Blueprint → 連結 `xbbfox-99/coupang-radar` → 自動讀取 `render.yaml` 部署。
+本專案已內建 `Dockerfile`、`render.yaml` 與每 30 分鐘外部喚醒排程（`.github/workflows/scheduled-scan.yml`）：
+
+- **Render（有免費方案，一鍵匯入最簡單）**：
+  - 直接點擊一鍵部署連結：https://render.com/deploy?repo=https://github.com/xbbfox-99/coupang-radar
+  - 免費方案 15 分鐘無流量會休眠；部署完成後，只要到本 GitHub Repo 的 **Settings → Secrets and variables → Actions → Variables** 新增 `RADAR_APP_URL`（填入你的 Render 網址），GitHub Actions 就會每 30 分鐘自動幫你喚醒並執行掃描！
+- **Zeabur（台灣開發者最愛、全中文介面、不易休眠）**：
+  - 登入 [Zeabur](https://zeabur.com) → 建立專案 → 新增服務 → Git → 選擇 `xbbfox-99/coupang-radar` → 自動偵測 `Dockerfile` 上線。
+  - 在服務的「硬碟 / Volumes」掛載 `/app/data`，即可永久保存 SQLite 歷史價格曲線。
 - **Railway**：New Project → Deploy from GitHub repo → 選擇 `xbbfox-99/coupang-radar` 並設定 Volume 掛載 `/app/data`。
 
 > 註：GitHub Pages 僅支援純靜態網頁，無法執行後端 Node.js 每 30 分鐘排程與 SQLite 資料庫；因此建議將程式碼放在 GitHub，再透過 Zeabur / Render / Railway 或自家 NAS Docker 拉取部署。

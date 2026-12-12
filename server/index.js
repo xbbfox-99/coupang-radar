@@ -225,6 +225,16 @@ app.post('/api/scan', async (_req, res) => {
   res.json(result);
 });
 
+// External cron endpoint (e.g., GitHub Actions every 30 min to keep free cloud tiers awake)
+app.post('/api/cron/scan', async (req, res) => {
+  const secret = process.env.CRON_SECRET;
+  if (secret && req.headers['x-cron-secret'] !== secret) {
+    return res.status(401).json({ error: 'Unauthorized cron trigger' });
+  }
+  const result = await runScan('scheduled');
+  res.json(result);
+});
+
 // Recent scan logs
 app.get('/api/scan-logs', (_req, res) => {
   const logs = db.prepare('SELECT * FROM scan_logs ORDER BY id DESC LIMIT 25').all();
