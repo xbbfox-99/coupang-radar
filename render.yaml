@@ -10,6 +10,12 @@ services:
       - key: TZ
         value: Asia/Taipei
       - key: SCAN_MODE
-        value: hybrid
+        value: partners_api
       - key: SCAN_INTERVAL_MINUTES
         value: "30"
+      - key: COUPANG_MARKET
+        value: TW
+      - key: COUPANG_ACCESS_KEY
+        sync: false
+      - key: COUPANG_SECRET_KEY
+        sync: false

@@ -54,6 +54,11 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(settings),
     }),
+  testPartnersApi: (payload) =>
+    request('/partners/test', {
+      method: 'POST',
+      body: JSON.stringify(payload || {}),
+    }),
   testNotification: (payload) =>
     request('/notifications/test', {
       method: 'POST',

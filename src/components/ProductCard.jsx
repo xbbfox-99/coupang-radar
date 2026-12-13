@@ -1,21 +1,24 @@
 import {
   AlertTriangle,
+  Clock,
   ExternalLink,
   EyeOff,
+  Flame,
   Heart,
   Plane,
-  Star,
   TrendingDown,
   Zap,
 } from 'lucide-react';
-import { formatTWD } from '../api.js';
+import { formatRelativeTime, formatTWD } from '../api.js';
 import { Sparkline } from './Sparkline.jsx';
 
 export function ProductCard({ product, onOpen, onToggleFavorite, onToggleHide }) {
   const isError = Boolean(product.is_price_error);
   const isLow = Boolean(product.is_historical_low);
+  const isBigDrop = product.deal_tag === '大降價';
   const isFav = Boolean(product.is_favorite);
   const discountRound = Math.round(product.discount_pct || 0);
+  const hasRealDrop = discountRound > 0 && product.original_price > product.current_price;
 
   return (
     <article
@@ -38,10 +41,12 @@ export function ProductCard({ product, onOpen, onToggleFavorite, onToggleHide })
           }}
         />
 
-        <div className={`card-discount-pill ${discountRound < 40 ? 'moderate' : ''}`}>
-          {isError && <AlertTriangle size={13} />}
-          <span>-{discountRound}%</span>
-        </div>
+        {hasRealDrop && (
+          <div className={`card-discount-pill ${discountRound < 35 ? 'moderate' : ''}`}>
+            {isError && <AlertTriangle size={13} />}
+            <span>便宜 {discountRound}%</span>
+          </div>
+        )}
 
         <div className="card-quick-actions" onClick={(e) => e.stopPropagation()}>
           <button
@@ -74,20 +79,30 @@ export function ProductCard({ product, onOpen, onToggleFavorite, onToggleHide })
 
       <div className="card-body">
         <div className="card-badges">
-          {product.delivery_type === '火箭跨境' ? (
-            <span className="badge badge-global">
-              <Plane size={11} /> 火箭跨境
-            </span>
-          ) : (
-            <span className="badge badge-rocket">
-              <Zap size={11} /> 火箭速配
+          {isError && (
+            <span className="badge" style={{ background: 'var(--accent-red-soft)', color: 'var(--accent-red)' }}>
+              <AlertTriangle size={11} /> 疑似標錯價
             </span>
           )}
-          {isLow && (
+          {isLow && !isError && (
             <span className="badge badge-low">
               <TrendingDown size={11} /> 歷史新低
             </span>
           )}
+          {isBigDrop && (
+            <span className="badge" style={{ background: 'var(--accent-amber-soft)', color: 'var(--accent-amber)' }}>
+              <Flame size={11} /> 大降價
+            </span>
+          )}
+          {product.delivery_type === '火箭跨境' ? (
+            <span className="badge badge-global">
+              <Plane size={11} /> 火箭跨境
+            </span>
+          ) : product.delivery_type === '火箭速配' ? (
+            <span className="badge badge-rocket">
+              <Zap size={11} /> 火箭速配
+            </span>
+          ) : null}
           <span className="badge badge-cat">{product.category}</span>
         </div>
 
@@ -96,25 +111,32 @@ export function ProductCard({ product, onOpen, onToggleFavorite, onToggleHide })
         <div className="card-price-block">
           <div>
             <div className="price-current">{formatTWD(product.current_price)}</div>
-            <div className="price-original">原價 {formatTWD(product.original_price)}</div>
+            {hasRealDrop ? (
+              <div className="price-original">近期價 {formatTWD(product.original_price)}</div>
+            ) : (
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 3 }}>
+                已記錄基準價 · 持續追蹤降幅
+              </div>
+            )}
           </div>
           <Sparkline points={product.sparkline} isPriceError={isError} />
         </div>
 
         <div className="card-savings">
-          <span className="savings-amount">現省 {formatTWD(product.savings_amount)}</span>
+          {hasRealDrop ? (
+            <span className="savings-amount">現省 {formatTWD(product.savings_amount)}</span>
+          ) : (
+            <span style={{ color: 'var(--text-muted)' }}>真實即時售價</span>
+          )}
           <span className="tabular" style={{ fontSize: 11.5 }}>
             均價 {formatTWD(product.avg_price_30d)}
           </span>
         </div>
 
         <div className="card-footer">
-          <span className="rating-wrap">
-            <Star size={12} className="star-icon" />
-            {Number(product.rating || 4.8).toFixed(1)}
-            <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>
-              ({Number(product.review_count || 0).toLocaleString('zh-TW')})
-            </span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <Clock size={12} />
+            {formatRelativeTime(product.last_scanned_at)}確認
           </span>
 
           <a
@@ -124,7 +146,7 @@ export function ProductCard({ product, onOpen, onToggleFavorite, onToggleHide })
             className="card-ext-link"
             onClick={(e) => e.stopPropagation()}
           >
-            逛酷澎 <ExternalLink size={11} />
+            去酷澎搶 <ExternalLink size={11} />
           </a>
         </div>
       </div>

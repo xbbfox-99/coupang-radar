@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DEFAULT_SCAN_KEYWORDS } from './collectors/coupangPartnersCollector.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -13,6 +14,13 @@ export const db = new DatabaseSync(DB_PATH);
 
 db.exec('PRAGMA journal_mode = WAL;');
 db.exec('PRAGMA foreign_keys = ON;');
+
+function ensureColumn(table, column, definition) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all();
+  if (!cols.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition};`);
+  }
+}
 
 export function initDb() {
   db.exec(`
@@ -28,6 +36,7 @@ export function initDb() {
       current_price INTEGER NOT NULL,
       prev_price INTEGER NOT NULL,
       avg_price_30d INTEGER NOT NULL,
+      median_price_7d INTEGER NOT NULL DEFAULT 0,
       min_price_all INTEGER NOT NULL,
       max_price_all INTEGER NOT NULL,
       discount_pct REAL NOT NULL DEFAULT 0,
@@ -37,10 +46,11 @@ export function initDb() {
       is_price_error INTEGER NOT NULL DEFAULT 0,
       price_error_reason TEXT DEFAULT '',
       is_historical_low INTEGER NOT NULL DEFAULT 0,
-      rating REAL DEFAULT 4.8,
+      deal_tag TEXT NOT NULL DEFAULT '一般監控',
+      rating REAL DEFAULT 0,
       review_count INTEGER DEFAULT 0,
       stock_status TEXT DEFAULT '有現貨',
-      source TEXT DEFAULT 'demo',
+      source TEXT DEFAULT 'partners_api',
       is_favorite INTEGER NOT NULL DEFAULT 0,
       is_hidden INTEGER NOT NULL DEFAULT 0,
       last_notified_at TEXT,
@@ -94,13 +104,27 @@ export function initDb() {
     );
   `);
 
+  // Safe migrations for existing databases
+  ensureColumn('products', 'median_price_7d', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('products', 'deal_tag', "TEXT NOT NULL DEFAULT '一般監控'");
+
+  // Remove any legacy simulated demo rows so only 100% real data is displayed
+  db.prepare("DELETE FROM products WHERE source = 'demo'").run();
+
   const defaultSettings = {
-    scan_mode: process.env.SCAN_MODE || 'hybrid',
+    scan_mode: process.env.SCAN_MODE || 'partners_api',
     scan_interval_minutes: process.env.SCAN_INTERVAL_MINUTES || '30',
     price_error_drop_threshold: '50',
-    notify_min_discount: '50',
+    big_drop_threshold: '40',
+    notify_min_discount: '40',
     notify_price_error_only: 'false',
     notify_cooldown_hours: '6',
+    partners_access_key: '',
+    partners_secret_key: '',
+    partners_sub_id: process.env.COUPANG_SUB_ID || 'coupangradar',
+    partners_market: process.env.COUPANG_MARKET || 'TW',
+    partners_api_base: process.env.COUPANG_API_BASE_URL || 'https://api-gateway.coupang.com',
+    partners_keywords: process.env.COUPANG_KEYWORDS || DEFAULT_SCAN_KEYWORDS.join(','),
     discord_webhook_url: process.env.DISCORD_WEBHOOK_URL || '',
     telegram_bot_token: process.env.TELEGRAM_BOT_TOKEN || '',
     telegram_chat_id: process.env.TELEGRAM_CHAT_ID || '',
@@ -117,6 +141,11 @@ export function initDb() {
   for (const [key, value] of Object.entries(defaultSettings)) {
     insertSetting.run(key, String(value));
   }
+
+  // Upgrade legacy 'hybrid' / 'demo' scan_mode automatically to 'partners_api'
+  db.prepare(
+    "UPDATE settings SET value = 'partners_api' WHERE key = 'scan_mode' AND value IN ('demo', 'hybrid')"
+  ).run();
 }
 
 export function getSettings() {
@@ -125,7 +154,33 @@ export function getSettings() {
   for (const row of rows) {
     map[row.key] = row.value;
   }
+  // Environment variables always override stored credentials for Render/Docker security
+  if (process.env.COUPANG_ACCESS_KEY) {
+    map.partners_access_key = process.env.COUPANG_ACCESS_KEY;
+  }
+  if (process.env.COUPANG_SECRET_KEY) {
+    map.partners_secret_key = process.env.COUPANG_SECRET_KEY;
+  }
+  if (process.env.COUPANG_SUB_ID) {
+    map.partners_sub_id = process.env.COUPANG_SUB_ID;
+  }
   return map;
+}
+
+export function getPublicSettings() {
+  const raw = getSettings();
+  return {
+    ...raw,
+    has_env_partners_keys: Boolean(
+      process.env.COUPANG_ACCESS_KEY && process.env.COUPANG_SECRET_KEY
+    ),
+    partners_configured: Boolean(raw.partners_access_key && raw.partners_secret_key),
+    // Mask secret key before sending to browser
+    partners_secret_key: raw.partners_secret_key ? '••••••••••••' : '',
+    partners_access_key: raw.partners_access_key
+      ? `${raw.partners_access_key.slice(0, 6)}••••`
+      : '',
+  };
 }
 
 export function updateSettings(updates) {
@@ -136,9 +191,16 @@ export function updateSettings(updates) {
     'scan_mode',
     'scan_interval_minutes',
     'price_error_drop_threshold',
+    'big_drop_threshold',
     'notify_min_discount',
     'notify_price_error_only',
     'notify_cooldown_hours',
+    'partners_access_key',
+    'partners_secret_key',
+    'partners_sub_id',
+    'partners_market',
+    'partners_api_base',
+    'partners_keywords',
     'discord_webhook_url',
     'telegram_bot_token',
     'telegram_chat_id',
@@ -147,9 +209,15 @@ export function updateSettings(updates) {
   ]);
 
   for (const [key, value] of Object.entries(updates)) {
-    if (allowedKeys.has(key) && value !== undefined && value !== null) {
-      upsert.run(key, String(value));
+    if (!allowedKeys.has(key) || value === undefined || value === null) continue;
+    // Do not overwrite real stored keys with masked placeholder strings from UI
+    if (
+      (key === 'partners_secret_key' || key === 'partners_access_key') &&
+      String(value).includes('••••')
+    ) {
+      continue;
     }
+    upsert.run(key, String(value));
   }
-  return getSettings();
+  return getPublicSettings();
 }
